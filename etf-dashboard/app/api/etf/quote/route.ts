@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import yahooFinance from 'yahoo-finance2';
+import yf from '@/lib/yahooFinance';
 
 export async function GET(req: NextRequest) {
   const tickers = req.nextUrl.searchParams.get('tickers')?.split(',').filter(Boolean) ?? [];
@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const results = await Promise.allSettled(
-      tickers.map(t => yahooFinance.quote(t))
+      tickers.map(t => yf.quote(t))
     );
     const quotes = results
       .map((r, i) => {
@@ -23,8 +23,7 @@ export async function GET(req: NextRequest) {
           currency: q.currency ?? 'USD',
           marketCap: q.marketCap,
           volume: q.regularMarketVolume,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          expense: (q as any).annualReportExpenseRatio,
+          expense: q.annualReportExpenseRatio,
         };
       })
       .filter(Boolean);

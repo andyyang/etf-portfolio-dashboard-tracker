@@ -78,10 +78,10 @@ export default function DashboardPage() {
     fetchQuotes(holdings);
   };
 
-  const handleAddETF = (ticker: string, shares: number, avgCost: number) => {
+  const handleAddETF = (ticker: string, name: string, shares: number, avgCost: number) => {
     setHoldings(prev => [
       ...prev,
-      { ticker: ticker.toUpperCase(), name: ticker.toUpperCase(), shares, avgCost },
+      { ticker: ticker.toUpperCase(), name, shares, avgCost },
     ]);
   };
 

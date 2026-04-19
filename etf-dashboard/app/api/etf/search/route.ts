@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import yahooFinance from 'yahoo-finance2';
+import yf from '@/lib/yahooFinance';
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q') ?? '';
@@ -7,11 +7,15 @@ export async function GET(req: NextRequest) {
 
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result: any = await yahooFinance.search(q, { newsCount: 0 });
+    const result: any = await yf.search(q, { newsCount: 0 });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const etfs = (result.quotes ?? [])
+      // v3 returns typeDisp as lowercase 'etf'
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .filter((r: any) => r.typeDisp === 'ETF' || r.quoteType === 'ETF')
+      .filter((r: any) => {
+        const type = (r.typeDisp ?? r.quoteType ?? '').toLowerCase();
+        return type === 'etf';
+      })
       .slice(0, 8)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .map((r: any) => ({

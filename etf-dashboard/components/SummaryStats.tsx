@@ -75,8 +75,12 @@ export default function SummaryStats({ holdings, quotes, loading }: SummaryStats
     return { ticker: h.ticker, pct };
   });
 
-  const best = etfReturns.reduce((a, b) => (a.pct >= b.pct ? a : b), { ticker: '—', pct: 0 });
-  const worst = etfReturns.reduce((a, b) => (a.pct <= b.pct ? a : b), { ticker: '—', pct: 0 });
+  const best = etfReturns.length
+    ? etfReturns.reduce((a, b) => (a.pct >= b.pct ? a : b))
+    : { ticker: '—', pct: 0 };
+  const worst = etfReturns.length
+    ? etfReturns.reduce((a, b) => (a.pct <= b.pct ? a : b))
+    : { ticker: '—', pct: 0 };
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

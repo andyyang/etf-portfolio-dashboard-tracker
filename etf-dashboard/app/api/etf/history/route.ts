@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import yahooFinance from 'yahoo-finance2';
+import yf from '@/lib/yahooFinance';
 
 const periodToDays: Record<string, number> = {
   '1M': 30,
@@ -19,13 +19,13 @@ export async function GET(req: NextRequest) {
   startDate.setDate(startDate.getDate() - days);
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result: any[] = await yahooFinance.historical(ticker, {
+    const result = await yf.historical(ticker, {
       period1: startDate,
       period2: new Date(),
       interval: days <= 30 ? '1d' : days <= 182 ? '1wk' : '1mo',
-    }) as any;
-    const data = result.map((r: any) => ({
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const data = (result as any[]).map((r: any) => ({
       date: r.date instanceof Date ? r.date.toISOString().split('T')[0] : String(r.date),
       close: r.adjClose ?? r.close,
     }));

@@ -1,14 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
+import { AreaChart, Area, ResponsiveContainer } from 'recharts';
 import { ETFHolding, ETFQuote } from '@/lib/types';
 import { formatCurrency, formatPercent, formatLargeNumber } from '@/lib/formatters';
 import { Trash2, TrendingUp, TrendingDown, AlertCircle } from 'lucide-react';
-
-const AreaChart = dynamic(() => import('recharts').then(m => m.AreaChart), { ssr: false });
-const Area = dynamic(() => import('recharts').then(m => m.Area), { ssr: false });
-const ResponsiveContainer = dynamic(() => import('recharts').then(m => m.ResponsiveContainer), { ssr: false });
 
 interface ETFCardProps {
   holding: ETFHolding;
@@ -40,6 +36,7 @@ export default function ETFCard({ holding, quote, onRemove }: ETFCardProps) {
   const gainLossPct = costBasis > 0 ? (gainLoss / costBasis) * 100 : 0;
   const isUp = change >= 0;
   const isGain = gainLoss >= 0;
+  const sparkColor = isUp ? '#34d399' : '#f43f5e';
 
   return (
     <div className="group relative bg-slate-900 border border-slate-800 rounded-xl p-5 hover:border-slate-700 transition-all duration-200 hover:shadow-xl hover:shadow-black/30">
@@ -74,17 +71,18 @@ export default function ETFCard({ holding, quote, onRemove }: ETFCardProps) {
               <AreaChart data={sparkData} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
                 <defs>
                   <linearGradient id={`spark-${holding.ticker}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={isUp ? '#34d399' : '#f43f5e'} stopOpacity={0.4} />
-                    <stop offset="100%" stopColor={isUp ? '#34d399' : '#f43f5e'} stopOpacity={0} />
+                    <stop offset="0%" stopColor={sparkColor} stopOpacity={0.4} />
+                    <stop offset="100%" stopColor={sparkColor} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <Area
                   type="monotone"
                   dataKey="close"
-                  stroke={isUp ? '#34d399' : '#f43f5e'}
+                  stroke={sparkColor}
                   strokeWidth={1.5}
                   fill={`url(#spark-${holding.ticker})`}
                   dot={false}
+                  isAnimationActive={false}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -117,7 +115,7 @@ export default function ETFCard({ holding, quote, onRemove }: ETFCardProps) {
         <div>
           <div className="text-xs text-slate-500 mb-1">Position Value</div>
           <div className="text-sm font-semibold text-white tabular-nums">
-            {formatCurrency(posValue)}
+            {quote ? formatCurrency(posValue) : '—'}
           </div>
         </div>
         <div>
@@ -132,10 +130,14 @@ export default function ETFCard({ holding, quote, onRemove }: ETFCardProps) {
         </div>
         <div>
           <div className="text-xs text-slate-500 mb-1">Gain / Loss</div>
-          <div className={`text-sm font-semibold tabular-nums ${isGain ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {gainLoss >= 0 ? '+' : ''}{formatCurrency(gainLoss)}
-            <span className="text-xs ml-1">({formatPercent(gainLossPct)})</span>
-          </div>
+          {quote ? (
+            <div className={`text-sm font-semibold tabular-nums ${isGain ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {gainLoss >= 0 ? '+' : ''}{formatCurrency(gainLoss)}
+              <span className="text-xs ml-1">({formatPercent(gainLossPct)})</span>
+            </div>
+          ) : (
+            <div className="text-sm font-semibold text-slate-500">—</div>
+          )}
         </div>
       </div>
 

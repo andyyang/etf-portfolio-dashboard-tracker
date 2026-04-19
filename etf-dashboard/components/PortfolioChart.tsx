@@ -1,23 +1,11 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import dynamic from 'next/dynamic';
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from 'recharts';
 import { ETFHolding, Period, ChartDataPoint } from '@/lib/types';
 import { formatCurrency, formatPercent } from '@/lib/formatters';
-
-const AreaChart = dynamic(
-  () => import('recharts').then(m => m.AreaChart),
-  { ssr: false }
-);
-const Area = dynamic(() => import('recharts').then(m => m.Area), { ssr: false });
-const XAxis = dynamic(() => import('recharts').then(m => m.XAxis), { ssr: false });
-const YAxis = dynamic(() => import('recharts').then(m => m.YAxis), { ssr: false });
-const CartesianGrid = dynamic(() => import('recharts').then(m => m.CartesianGrid), { ssr: false });
-const Tooltip = dynamic(() => import('recharts').then(m => m.Tooltip), { ssr: false });
-const ResponsiveContainer = dynamic(
-  () => import('recharts').then(m => m.ResponsiveContainer),
-  { ssr: false }
-);
 
 interface PortfolioChartProps {
   holdings: ETFHolding[];
@@ -59,28 +47,61 @@ export default function PortfolioChart({ holdings, period }: PortfolioChartProps
         holdings.map(h =>
           fetch(`/api/etf/history?ticker=${h.ticker}&period=${period}`)
             .then(r => r.json())
-            .then((data: { data: HistoryEntry[] }) => ({ ticker: h.ticker, data: data.data ?? [] }))
+            .then((data: { data: HistoryEntry[] }) => ({
+              ticker: h.ticker,
+              shares: h.shares,
+              data: (data.data ?? []).sort((a, b) => a.date.localeCompare(b.date)),
+            }))
         )
       );
 
-      // Build a date-indexed map
-      const dateMap = new Map<string, number>();
+      // Gather successful results
+      const successful = results
+        .filter(r => r.status === 'fulfilled')
+        .map(r => (r as PromiseFulfilledResult<{ ticker: string; shares: number; data: HistoryEntry[] }>).value)
+        .filter(h => h.data.length > 0);
 
-      results.forEach((res, i) => {
-        if (res.status === 'rejected') return;
-        const { data } = res.value;
-        const holding = holdings[i];
-        data.forEach((entry: HistoryEntry) => {
-          const existing = dateMap.get(entry.date) ?? 0;
-          dateMap.set(entry.date, existing + entry.close * holding.shares);
-        });
+      if (!successful.length) {
+        setChartData([]);
+        setLoading(false);
+        return;
+      }
+
+      // Build last-known-price map per holding, then forward-fill over union of all dates
+      // 1. Collect all unique dates across all holdings
+      const allDatesSet = new Set<string>();
+      successful.forEach(h => h.data.forEach(d => allDatesSet.add(d.date)));
+      const allDates = Array.from(allDatesSet).sort();
+
+      // 2. For each holding, build a date→close map
+      const priceMaps = successful.map(h => {
+        const map = new Map<string, number>();
+        h.data.forEach(d => map.set(d.date, d.close));
+        return { shares: h.shares, map };
       });
 
-      const sorted = Array.from(dateMap.entries())
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, value]) => ({ date, value }));
+      // 3. For each date, compute total portfolio value using last-known price per holding
+      const combined: ChartDataPoint[] = [];
+      const lastKnown: number[] = priceMaps.map(() => 0);
 
-      setChartData(sorted);
+      for (const date of allDates) {
+        let total = 0;
+        let anyKnown = false;
+        priceMaps.forEach((pm, i) => {
+          if (pm.map.has(date)) {
+            lastKnown[i] = pm.map.get(date)!;
+          }
+          if (lastKnown[i] > 0) {
+            total += lastKnown[i] * pm.shares;
+            anyKnown = true;
+          }
+        });
+        if (anyKnown) {
+          combined.push({ date, value: total });
+        }
+      }
+
+      setChartData(combined);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -125,8 +146,8 @@ export default function PortfolioChart({ holdings, period }: PortfolioChartProps
     );
   }
 
-  const minVal = Math.min(...chartData.map(d => d.value)) * 0.98;
-  const maxVal = Math.max(...chartData.map(d => d.value)) * 1.02;
+  const minVal = Math.min(...chartData.map(d => d.value as number)) * 0.98;
+  const maxVal = Math.max(...chartData.map(d => d.value as number)) * 1.02;
 
   const formatXTick = (val: string) => {
     const d = new Date(val + 'T00:00:00');
@@ -140,6 +161,8 @@ export default function PortfolioChart({ holdings, period }: PortfolioChartProps
     if (val >= 1e3) return `$${(val / 1e3).toFixed(0)}K`;
     return `$${val.toFixed(0)}`;
   };
+
+  const gradientColor = isPositive ? '#34d399' : '#f43f5e';
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
@@ -162,8 +185,8 @@ export default function PortfolioChart({ holdings, period }: PortfolioChartProps
           <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id="portfolioGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={isPositive ? '#34d399' : '#f43f5e'} stopOpacity={0.3} />
-                <stop offset="100%" stopColor={isPositive ? '#34d399' : '#f43f5e'} stopOpacity={0} />
+                <stop offset="0%" stopColor={gradientColor} stopOpacity={0.3} />
+                <stop offset="100%" stopColor={gradientColor} stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
@@ -187,11 +210,11 @@ export default function PortfolioChart({ holdings, period }: PortfolioChartProps
             <Area
               type="monotone"
               dataKey="value"
-              stroke={isPositive ? '#34d399' : '#f43f5e'}
+              stroke={gradientColor}
               strokeWidth={2}
               fill="url(#portfolioGradient)"
               dot={false}
-              activeDot={{ r: 4, fill: isPositive ? '#34d399' : '#f43f5e', strokeWidth: 0 }}
+              activeDot={{ r: 4, fill: gradientColor, strokeWidth: 0 }}
             />
           </AreaChart>
         </ResponsiveContainer>

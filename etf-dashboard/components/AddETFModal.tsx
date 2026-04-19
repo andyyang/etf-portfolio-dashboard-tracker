@@ -10,7 +10,7 @@ interface SearchResult {
 }
 
 interface AddETFModalProps {
-  onAdd: (ticker: string, shares: number, avgCost: number) => void;
+  onAdd: (ticker: string, name: string, shares: number, avgCost: number) => void;
   onClose: () => void;
   existingTickers: string[];
 }
@@ -68,7 +68,7 @@ export default function AddETFModal({ onAdd, onClose, existingTickers }: AddETFM
     if (!selected) return;
     const errs = validate();
     if (Object.keys(errs).length) { setErrors(errs); return; }
-    onAdd(selected.ticker, Number(shares), Number(avgCost));
+    onAdd(selected.ticker, selected.name, Number(shares), Number(avgCost));
     onClose();
   };
 
